@@ -108,7 +108,7 @@
   overflow-x: auto;
 }
 
-/* ---------- 黑板流转 ---------- */
+/* ---------- 相位节律 ---------- */
 .flow {
   display: flex;
   align-items: stretch;
@@ -229,11 +229,6 @@
   background: color-mix(in srgb, var(--warning) 14%, transparent);
 }
 
-.pipelineEmpty {
-  opacity: 0.45;
-  border-style: dashed;
-}
-
 /* ---------- Atom-Tasks ---------- */
 .atomGroups {
   display: flex;
@@ -282,31 +277,11 @@
   color: var(--text-primary);
 }
 
-.atomRoles {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s2);
-}
-
 .atomRole {
   font-family: var(--font-mono);
   font-size: 11px;
   color: var(--text-secondary);
   line-height: 1.5;
-}
-
-.atomRoleCons {
-  color: var(--text-tertiary);
-}
-
-.atomArrow {
-  color: var(--accent);
-  font-weight: 600;
-  margin-right: var(--s2);
-}
-
-.atomRoleCons .atomArrow {
-  color: var(--text-tertiary);
 }
 
 /* ---------- Run 模型 ---------- */

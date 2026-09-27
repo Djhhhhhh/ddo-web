@@ -16,57 +16,33 @@ interface WorkflowDef {
   name: string
   desc: string
   gates: string[]
-  stages: { name: string; gate?: boolean; empty?: boolean }[]
+  stages: { name: string; gate?: boolean }[]
 }
 
+/** 内置预设（与 Ddo-Code-Flow workflows/*.json 一致；门 = 带 type: human 相位的任务） */
 const WORKFLOWS: WorkflowDef[] = [
+  {
+    id: 'basic',
+    name: 'Basic',
+    desc: '基础链路：requirement → spec → plan → coding → reporting，五阶段轻量链。',
+    gates: ['spec', 'plan'],
+    stages: [
+      { name: 'requirement' },
+      { name: 'spec', gate: true },
+      { name: 'plan', gate: true },
+      { name: 'coding' },
+      { name: 'reporting' },
+    ],
+  },
   {
     id: 'standard',
     name: 'Standard',
-    desc: '默认完整开发流水线：需求 → 规约 → 方案 → 测试计划 → 任务拆分 → 编码 → 验收 → 报告 → 复盘。',
-    gates: ['spec', 'planning', 'test-plan', 'reflection'],
+    desc: '标准链路：权威流程全量十阶段，含测试计划、任务拆分、验收、复审与复盘。',
+    gates: ['spec', 'plan', 'test-plan', 'reflection'],
     stages: [
-      { name: 'context' },
       { name: 'requirement' },
       { name: 'spec', gate: true },
-      { name: 'planning', gate: true },
-      { name: 'test-plan', gate: true },
-      { name: 'tasking' },
-      { name: 'coding' },
-      { name: 'verification' },
-      { name: 'review', empty: true },
-      { name: 'reporting' },
-      { name: 'reflection', gate: true },
-      { name: 'done', empty: true },
-    ],
-  },
-  {
-    id: 'lightweight',
-    name: 'Lightweight',
-    desc: '轻量模式：跳过测试计划与任务拆分，适合小修、文档更新或快速迭代。',
-    gates: ['spec', 'planning', 'reflection'],
-    stages: [
-      { name: 'context' },
-      { name: 'requirement' },
-      { name: 'spec', gate: true },
-      { name: 'planning', gate: true },
-      { name: 'coding' },
-      { name: 'verification' },
-      { name: 'reporting' },
-      { name: 'reflection', gate: true },
-      { name: 'done', empty: true },
-    ],
-  },
-  {
-    id: 'guarded',
-    name: 'Guarded',
-    desc: '加强复审模式：启用 review 阶段，适合安全、数据迁移、公开接口或性能敏感的变更。',
-    gates: ['spec', 'planning', 'test-plan', 'reflection'],
-    stages: [
-      { name: 'context' },
-      { name: 'requirement' },
-      { name: 'spec', gate: true },
-      { name: 'planning', gate: true },
+      { name: 'plan', gate: true },
       { name: 'test-plan', gate: true },
       { name: 'tasking' },
       { name: 'coding' },
@@ -74,35 +50,140 @@ const WORKFLOWS: WorkflowDef[] = [
       { name: 'review' },
       { name: 'reporting' },
       { name: 'reflection', gate: true },
-      { name: 'done', empty: true },
-    ],
-  },
-  {
-    id: 'issue-driven',
-    name: 'Issue-driven',
-    desc: 'Issue / PR 驱动开发流水线：认领 issue → 远端确认门 → 交付 PR。',
-    gates: ['spec', 'planning', 'test-plan'],
-    stages: [
-      { name: 'context' },
-      { name: 'issue-fetch' },
-      { name: 'requirement' },
-      { name: 'spec', gate: true },
-      { name: 'planning', gate: true },
-      { name: 'test-plan', gate: true },
-      { name: 'tasking' },
-      { name: 'coding' },
-      { name: 'verification' },
-      { name: 'delivery' },
-      { name: 'done', empty: true },
     ],
   },
 ]
 
+interface WorkflowOption {
+  id: string
+  name: string
+  desc: string
+  flag: string
+}
+
+/** 启动选项 = 内置预设 + 自定义链 */
+const WORKFLOW_OPTIONS: WorkflowOption[] = [
+  {
+    id: 'basic',
+    name: 'Basic',
+    desc: '基础链路：requirement → spec → plan → coding → reporting，适合小改动与快速迭代。',
+    flag: '--workflow basic',
+  },
+  {
+    id: 'standard',
+    name: 'Standard',
+    desc: '标准链路：全量十阶段，适合需要测试计划、任务拆分与复审的正式开发任务。',
+    flag: '--workflow standard',
+  },
+  {
+    id: 'custom',
+    name: '自定义链',
+    desc: '冷启动引导从 17 个原子任务商定阶段链与依赖（DAG），写临时预设启动、物化进 state 后自包含。',
+    flag: '引导商定',
+  },
+]
+
+interface RunType {
+  id: 'feat' | 'fix' | 'docs'
+  label: string
+  flag: string
+}
+
+const RUN_TYPES: RunType[] = [
+  { id: 'feat', label: '新功能', flag: '--type feat' },
+  { id: 'fix', label: '修 Bug', flag: '--type fix' },
+  { id: 'docs', label: '文档', flag: '--type docs' },
+]
+
+/** 约定式 vs 结构式（对照 Ddo-Code-Flow README「为什么需要它」） */
+const CONTRAST: { prompt: string; structural: string }[] = [
+  {
+    prompt: '「方案需经我确认后再实现」是 instructions 里的一句话',
+    structural: '确认门是 state 中的数据：门未关，next 即被拦截（exit 1），决议留痕可审计',
+  },
+  {
+    prompt: 'agent 一次拿到全量指令与全部历史',
+    structural: '每个相位只组装恰好必需的 prompt：指令切片 + 按 state 现算的上下文 + 输出契约',
+  },
+  {
+    prompt: '「做完了」由 agent 自述',
+    structural: '产物按输出声明硬校验：文件缺失、必填 section 缺失、残留占位符一律 exit 1',
+  },
+  {
+    prompt: '重做上一步依赖会话记忆与人工整理',
+    structural: '阶段级回滚：路径整体重置，作废产物移入 _del/ 归档隔离，重做产新文件',
+  },
+  {
+    prompt: '会话一断就失忆',
+    structural: '.state.json 唯一事实源，resume 跨会话、跨项目断点接续',
+  },
+]
+
+/** 三方分工（对照 README） */
+const DIVISION: { role: string; duty: string; boundary: string }[] = [
+  {
+    role: 'CLI（tools/cli.js）',
+    duty: '推进、校验、门拦截、归档簿记',
+    boundary: '不做业务判断',
+  },
+  {
+    role: 'Agent',
+    duty: '执行组装出的 prompt；呈现门选项；代跑决议命令',
+    boundary: '不修改 state、不代用户决议、不跳过相位',
+  },
+  {
+    role: '用户',
+    duty: '在确认门处决议（同意 / 驳回 / 修改 / 提问）',
+    boundary: '无需接触 state 文件',
+  },
+]
+
+interface ConceptCard {
+  icon: 'layers' | 'git-branch' | 'cpu' | 'shield'
+  title: string
+  text: string
+  code: string
+}
+
+const CONCEPTS: ConceptCard[] = [
+  {
+    icon: 'layers',
+    title: '原子任务',
+    text: '最小构建单元，当前 17 个。指令、相位与产物声明、可选上下文钩子、输出契约都在任务目录里。',
+    code: 'atom-tasks/<name>/prompt.md · config.json',
+  },
+  {
+    icon: 'git-branch',
+    title: 'workflow 预设',
+    text: '阶段顺序与 DAG 依赖只属于 workflow JSON；启动时物化进 state，此后状态自包含。',
+    code: 'workflows/basic.json · standard.json',
+  },
+  {
+    icon: 'cpu',
+    title: '.state.json',
+    text: '唯一事实源：当前执行位置（精确到相位）、门、目录声明。命令现读现写，不手工编辑。',
+    code: 'currentStage: "spec:01"',
+  },
+  {
+    icon: 'shield',
+    title: '确认门',
+    text: '任务里 type: human 的相位就是门。进入时门注册进 state，CLI 拦截「未决议就推进」。',
+    code: 'next --decision 同意',
+  },
+]
+
+/** 相位节律（每个相位一个循环） */
+const RHYTHM: { label: string; cap: string; board?: boolean }[] = [
+  { label: 'exec', cap: '组装当前相位 prompt（位置锁）' },
+  { label: 'agent 执行', cap: '产物写入 runDir' },
+  { label: 'validate', cap: '按输出契约硬校验' },
+  { label: 'next', cap: '推进，或注册确认门' },
+  { label: '⛔ 确认门', cap: '用户决议：同意 · 驳回 · 修改 · 提问', board: true },
+]
+
 interface AtomTask {
   name: string
-  off?: boolean
-  produces: string[]
-  consumes: string[]
+  role: string
 }
 
 interface AtomGroup {
@@ -110,99 +191,82 @@ interface AtomGroup {
   items: AtomTask[]
 }
 
+/** 17 个原子任务（与 Ddo-Code-Flow atom-tasks/ 目录一一对应） */
 const ATOM_GROUPS: AtomGroup[] = [
   {
-    group: '上下文',
+    group: '上下文与需求',
     items: [
-      { name: 'context', produces: ['context-summary'], consumes: [] },
-      { name: 'issue-fetch', produces: ['issue-context'], consumes: [] },
-    ],
-  },
-  {
-    group: '需求',
-    items: [
-      { name: 'requirement', produces: ['requirement'], consumes: ['issue-context?'] },
-      { name: 'git-worktree', produces: ['worktree-info'], consumes: ['requirement'] },
+      { name: 'context', role: '项目上下文摘要' },
+      { name: 'issue-fetch', role: '认领 issue 上下文' },
+      { name: 'requirement', role: '需求原文固化' },
+      { name: 'git-worktree', role: 'worktree 准备' },
     ],
   },
   {
     group: '规划',
     items: [
-      { name: 'spec', produces: ['spec'], consumes: ['requirement', 'context-summary?'] },
-      { name: 'plan', produces: ['plan'], consumes: ['spec', 'context-summary?'] },
-      { name: 'test-plan', produces: ['test-plan'], consumes: ['spec'] },
-      { name: 'tasking', produces: ['tasks-dir', 'task-group'], consumes: ['plan', 'test-plan'] },
+      { name: 'spec', role: 'Alignment Spec' },
+      { name: 'plan', role: '技术 Plan' },
+      { name: 'test-plan', role: '测试计划' },
+      { name: 'tasking', role: '任务拆分' },
     ],
   },
   {
     group: '执行',
     items: [
-      { name: 'coding', produces: ['code-change'], consumes: ['task-group', 'spec', 'plan?'] },
-      { name: 'verification', produces: ['verification-log'], consumes: ['spec', 'test-plan?'] },
-      { name: 'review', off: true, produces: ['review-report'], consumes: ['tasks-dir?'] },
+      { name: 'coding', role: '代码实施' },
+      { name: 'verification', role: '验收验证' },
+      { name: 'review', role: '复审' },
     ],
   },
   {
-    group: '交付',
+    group: '报告',
     items: [
-      { name: 'reporting', produces: ['execution-report'], consumes: ['verification-log?'] },
-      { name: 'reflection', produces: ['reflection-report'], consumes: ['execution-report'] },
-      { name: 'remote-gate', produces: ['gate-result'], consumes: ['stage-artifact'] },
-      { name: 'delivery-doc', produces: ['delivery-doc'], consumes: ['spec'] },
-      { name: 'create-pr', produces: ['pr-info'], consumes: ['delivery-doc'] },
-      { name: 'cleanup-worktree', produces: [], consumes: ['pr-info'] },
+      { name: 'reporting', role: '执行报告' },
+      { name: 'reflection', role: '复盘' },
+    ],
+  },
+  {
+    group: 'PR 交付',
+    items: [
+      { name: 'remote-gate', role: '远端确认门' },
+      { name: 'delivery-doc', role: '交付文档' },
+      { name: 'create-pr', role: '创建 PR' },
+      { name: 'cleanup-worktree', role: '清理 worktree' },
     ],
   },
 ]
 
-const FLOW_NODES: { label: string; cap: string; board?: boolean }[] = [
-  { label: 'atom-task A', cap: '产出 role' },
-  { label: 'runtime 登记', cap: 'role → path', board: true },
-  { label: '.state.json.artifacts', cap: '黑板清单', board: true },
-  { label: 'runtime 注入', cap: '{{inputs.role}}' },
-  { label: 'atom-task B', cap: '消费 role' },
-]
-
 const STATS = [
-  { label: 'Workflows', value: '4' },
+  { label: 'Workflows', value: '2' },
   { label: 'Atom-Tasks', value: '17' },
-  { label: 'Artifact Roles', value: '20' },
-  { label: 'Runtime', value: 'v4' },
-]
-
-interface RunType {
-  id: 'feat' | 'fix'
-  label: string
-  flag: string
-}
-
-const RUN_TYPES: RunType[] = [
-  { id: 'feat', label: '新功能', flag: '--feature' },
-  { id: 'fix', label: '修 Bug', flag: '--bugfix' },
+  { label: 'Dependencies', value: '0' },
+  { label: 'Node', value: '≥ 18' },
 ]
 
 const SECTIONS = [
   { id: 'overview', label: '概览' },
-  { id: 'configure', label: '配置' },
-  { id: 'concept', label: '概念' },
+  { id: 'quickstart', label: '快速开始' },
+  { id: 'concept', label: '核心机制' },
   { id: 'architecture', label: '架构' },
   { id: 'workflows', label: '流水线' },
   { id: 'atom-tasks', label: '原子任务' },
   { id: 'run-model', label: '运行模型' },
-  { id: 'studio', label: 'Studio' },
 ]
 
 /* ============================ 页面 ============================ */
 
 export function CodeFlow() {
-  const [activeWf, setActiveWf] = useState('standard')
+  const [activeWf, setActiveWf] = useState('basic')
   const wf = WORKFLOWS.find((w) => w.id === activeWf) ?? WORKFLOWS[0]
 
-  const [cfgWf, setCfgWf] = useState('standard')
-  const [runType, setRunType] = useState<'feat' | 'fix'>('feat')
-  const cfgWfDef = WORKFLOWS.find((w) => w.id === cfgWf) ?? WORKFLOWS[0]
-  const runTypeDef = RUN_TYPES.find((r) => r.id === runType) ?? RUN_TYPES[0]
-  const commandText = `ddo-code-flow --model ${cfgWfDef.id} ${runTypeDef.flag}`
+  const [cfgWf, setCfgWf] = useState('basic')
+  const [runType, setRunType] = useState<'feat' | 'fix' | 'docs'>('feat')
+  const cfgWfDef = WORKFLOW_OPTIONS.find((w) => w.id === cfgWf) ?? WORKFLOW_OPTIONS[0]
+  const commandText =
+    cfgWf === 'custom'
+      ? 'node tools/cli.js list tasks   # 商定阶段链 → 临时预设 → run start --workflows-dir <临时目录> --workflow <名>'
+      : `node tools/cli.js run start --title "<一句话任务>" --workflow ${cfgWfDef.id} --type ${runType}`
 
   return (
     <>
@@ -213,13 +277,13 @@ export function CodeFlow() {
           <p className="eyebrow">DDO 产品族 · AI 编码流水线 Skill</p>
           <h1 className={styles.title}>ddo-code-flow</h1>
           <p className={styles.lead}>
-            一个<strong>可配置</strong>的 AI 编码流水线。atom-task 只声明它<em>消费</em>与
-            <em>产出</em>的 <span className="mono">artifact role</span>；runtime 通过
-            <strong>黑板</strong>把它们串起来；pipeline 是唯一的集成层。
+            把开发流程写进<strong>状态机与校验器</strong>，而不是 prompt 约定：阶段链按需装配，
+            agent 每相位只拿到<em>恰好必需</em>的上下文；人审确认门未决议，推进被结构性拦截；
+            <span className="mono">.state.json</span> 唯一事实源，跨会话断点重续。
           </p>
           <div className={styles.actions}>
-            <ButtonLink href="#configure" variant="primary">
-              运行流水线
+            <ButtonLink href="#quickstart" variant="primary">
+              快速开始
               <Icon name="arrow-right" size={16} />
             </ButtonLink>
             <ButtonLink href="#architecture" variant="tonal">
@@ -229,17 +293,13 @@ export function CodeFlow() {
           </div>
 
           <div className={styles.terminal}>
-            <CodeBlock label="run · standard">
-              <span className="code-prompt">$</span> ddo-code-flow --model standard --feature
-              {'\n'}
-              <span className="code-dim">▸ Workflow:</span> Standard — 默认完整开发流水线
-              {'\n'}
-              <span className="code-dim">▸ Run type:</span> feat
-              {'\n'}
-              <span className="code-dim">▸ Stages:</span> context → requirement → spec{' '}
-              <span className="code-gate">⛔</span> → planning <span className="code-gate">⛔</span>{' '}
-              → test-plan <span className="code-gate">⛔</span> → tasking → coding → verification →
-              reporting → reflection <span className="code-gate">⛔</span> → done
+            <CodeBlock label="run · basic">
+              <span className="code-prompt">$</span> /ddo-code-flow 给导出函数补充边界处理{'\n'}
+              <span className="code-dim">▸ Workflow:</span> basic — requirement → spec → plan →
+              coding → reporting{'\n'}
+              <span className="code-dim">▸ Run type:</span> fix{'\n'}
+              <span className="code-gate">⛔ spec 评审门</span>{' '}
+              <span className="code-dim">—— 同意 / 驳回 / 修改 / 提问</span>
             </CodeBlock>
           </div>
 
@@ -254,21 +314,22 @@ export function CodeFlow() {
         </div>
       </section>
 
-      {/* 配置器 */}
-      <section className="section" id="configure">
+      {/* 快速开始 */}
+      <section className="section" id="quickstart">
         <div className="container">
-          <p className="eyebrow">Configure</p>
-          <h2 className="section-title">配置你的流水线</h2>
+          <p className="eyebrow">Quickstart</p>
+          <h2 className="section-title">配置你的 run</h2>
           <p className="section-lead">
-            选 workflow 与 run 类型，命令实时生成，复制即可在 ddo-code-flow 中运行。
+            日常用 <span className="mono">/ddo-code-flow</span> 斜杠命令触发（可直接带一句话任务）；
+            下面按选项生成内核启动命令，供手动调试与 CI 参考——推进、校验、门拦截全部由它承担。
           </p>
 
           <div className={styles.configGrid}>
             <div className={styles.configFields}>
               <div>
-                <span className={styles.configLabel}>流水线</span>
-                <div className={styles.chips} role="group" aria-label="流水线">
-                  {WORKFLOWS.map((w) => (
+                <span className={styles.configLabel}>阶段链</span>
+                <div className={styles.chips} role="group" aria-label="阶段链">
+                  {WORKFLOW_OPTIONS.map((w) => (
                     <button
                       key={w.id}
                       type="button"
@@ -277,6 +338,7 @@ export function CodeFlow() {
                       onClick={() => setCfgWf(w.id)}
                     >
                       {w.name}
+                      <span className={styles.chipFlag}>{w.flag}</span>
                     </button>
                   ))}
                 </div>
@@ -303,123 +365,104 @@ export function CodeFlow() {
             </div>
 
             <div className={styles.configCode}>
-              <CodeBlock label="命令" copyText={commandText}>
-                <span className="code-prompt">$</span> ddo-code-flow --model {cfgWfDef.id}{' '}
-                {runTypeDef.flag}
-              </CodeBlock>
+              {cfgWf === 'custom' ? (
+                <CodeBlock label="内核命令（agent 自动代跑）" copyText={commandText}>
+                  <span className="code-prompt">$</span> node tools/cli.js list tasks{'\n'}
+                  <span className="code-dim">
+                    # 商定阶段链 → 写临时预设 → run start --workflows-dir &lt;临时目录&gt;
+                    --workflow &lt;名&gt;
+                  </span>
+                </CodeBlock>
+              ) : (
+                <CodeBlock label="内核命令（agent 自动代跑）" copyText={commandText}>
+                  <span className="code-prompt">$</span> node tools/cli.js run start --title{' '}
+                  <span className="code-str">"一句话任务"</span> --workflow {cfgWfDef.id} --type{' '}
+                  {runType}
+                </CodeBlock>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 核心概念 */}
+      {/* 核心机制 */}
       <section className="section" id="concept">
         <div className="container">
-          <p className="eyebrow">Core concept</p>
-          <h2 className="section-title">三件事，各管各的</h2>
+          <p className="eyebrow">Core mechanism</p>
+          <h2 className="section-title">流程长在结构里，不靠 prompt 约定</h2>
           <p className="section-lead">
-            v4 的核心目标是把职责边界拆清楚：任务只声明<strong>角色</strong>，编排只定义
-            <strong>顺序与门</strong>，运行时只负责<strong>状态与注入</strong>。谁也不越界。
-          </p>
-
-          <div className="grid grid--3">
-            <Card className={styles.feature}>
-              <div className={styles.featureIcon}>
-                <Icon name="shield" size={20} />
-              </div>
-              <h3 className={styles.featureTitle}>atom-task 声明角色</h3>
-              <p className={styles.featureText}>
-                每个 atom-task 只声明自己 <span className="mono">consumes</span> 与{' '}
-                <span className="mono">produces</span> 的 artifact role，不写
-                stage、不写具体路径、不点名上游任务。
-              </p>
-              <pre className={styles.featureCode}>
-                <span className="code-kw">produces:</span> role: spec
-                {'\n'}
-                <span className="code-kw">consumes:</span> role: requirement
-              </pre>
-            </Card>
-
-            <Card className={styles.feature}>
-              <div className={styles.featureIcon}>
-                <Icon name="git-branch" size={20} />
-              </div>
-              <h3 className={styles.featureTitle}>workflow 是唯一集成层</h3>
-              <p className={styles.featureText}>
-                stage 顺序、DAG 边、<span className="mono">taskRef</span>、节点 options 与确认门，
-                全部只属于 workflow JSON。业务指令不进编排层。
-              </p>
-              <pre className={styles.featureCode}>
-                <span className="code-kw">confirmationGates:</span> [spec, planning]
-              </pre>
-            </Card>
-
-            <Card className={styles.feature}>
-              <div className={styles.featureIcon}>
-                <Icon name="cpu" size={20} />
-              </div>
-              <h3 className={styles.featureTitle}>runtime 只管状态与注入</h3>
-              <p className={styles.featureText}>
-                配置在运行时内存合成、artifact role 注入、worktree 创建、恢复与 metrics hook ——
-                业务决策一概不碰。
-              </p>
-              <pre className={styles.featureCode}>
-                <span className="code-kw">artifacts:</span> blackboard
-              </pre>
-            </Card>
-          </div>
-        </div>
-      </section>
-
-      {/* 架构分层 */}
-      <section className="section section--alt" id="architecture">
-        <div className="container">
-          <p className="eyebrow">Architecture</p>
-          <h2 className="section-title">四层职责，边界清晰</h2>
-          <p className="section-lead">
-            每一层都有明确的「拥有什么 / 绝不拥有什么」。这条边界就是 v4 与旧版最大的区别。
+            同一套流程可以写进 instructions，也可以写进状态机与校验器。前者的每一条都依赖模型自觉，
+            后者的每一条都是结构性保证——这是 ddo-code-flow 与 prompt 级工作流的分界线。
           </p>
 
           <Table>
             <thead>
               <tr>
-                <th>Layer</th>
-                <th>Owns（拥有）</th>
-                <th>Must not own（绝不拥有）</th>
+                <th>约定式（流程写在 prompt 里）</th>
+                <th>ddo-code-flow（流程长在结构里）</th>
               </tr>
             </thead>
             <tbody>
+              {CONTRAST.map((row) => (
+                <tr key={row.prompt}>
+                  <td>{row.prompt}</td>
+                  <td>{row.structural}</td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+        </div>
+      </section>
+
+      {/* 架构 */}
+      <section className="section section--alt" id="architecture">
+        <div className="container">
+          <p className="eyebrow">Architecture</p>
+          <h2 className="section-title">三方分工，边界清晰</h2>
+          <p className="section-lead">
+            CLI 只做簿记，Agent 只做执行与呈现，决策权保留在用户——谁也不能越界。
+          </p>
+
+          <Table>
+            <thead>
               <tr>
-                <td className="cell-mono">atom-task</td>
-                <td>业务指令、produces / consumes、options、reject 行为</td>
-                <td>stage、具体 artifact 路径、上游任务名、全局配置读取</td>
+                <th>角色</th>
+                <th>职责</th>
+                <th>边界</th>
               </tr>
-              <tr>
-                <td className="cell-mono">workflow</td>
-                <td>stage 顺序、DAG 节点、taskRef、节点 options、确认门</td>
-                <td>业务指令、artifact 文件路径</td>
-              </tr>
-              <tr>
-                <td className="cell-mono">config</td>
-                <td>全局默认、项目覆盖、atom-task option 覆盖</td>
-                <td>运行期状态、生成的产物、每 run 的配置副本</td>
-              </tr>
-              <tr>
-                <td className="cell-mono">runtime</td>
-                <td>配置合成、DAG 校验、角色注入、产物登记、状态、恢复</td>
-                <td>atom-task 已拥有的业务决策</td>
-              </tr>
+            </thead>
+            <tbody>
+              {DIVISION.map((row) => (
+                <tr key={row.role}>
+                  <td className="cell-mono">{row.role}</td>
+                  <td>{row.duty}</td>
+                  <td>{row.boundary}</td>
+                </tr>
+              ))}
             </tbody>
           </Table>
 
-          <h3 className="sub-title">Artifact Blackboard —— 角色流转</h3>
+          <h3 className="sub-title">四个核心概念</h3>
+          <div className="grid grid--2">
+            {CONCEPTS.map((c) => (
+              <Card key={c.title} className={styles.feature}>
+                <div className={styles.featureIcon}>
+                  <Icon name={c.icon} size={20} />
+                </div>
+                <h3 className={styles.featureTitle}>{c.title}</h3>
+                <p className={styles.featureText}>{c.text}</p>
+                <pre className={styles.featureCode}>{c.code}</pre>
+              </Card>
+            ))}
+          </div>
+
+          <h3 className="sub-title">相位节律 —— 每相位一个循环</h3>
           <p className="section-lead">
-            下游任务从不点名上游文件，只声明需要的角色。runtime 按黑板登记后注入{' '}
-            <span className="mono">{'{{inputs.role}}'}</span> 绑定。
+            执行节律由结构保证：命令只服务当前执行位置，不 next 就停在原相位。
           </p>
 
           <div className={styles.flow}>
-            {FLOW_NODES.map((node, i) => (
+            {RHYTHM.map((node, i) => (
               <div key={node.label} className={styles.flowGroup}>
                 <div
                   className={[styles.flowNode, node.board ? styles.flowNodeBoard : ''].join(' ')}
@@ -427,7 +470,7 @@ export function CodeFlow() {
                   <span className={styles.flowTag}>{node.label}</span>
                   <span className={styles.flowCap}>{node.cap}</span>
                 </div>
-                {i < FLOW_NODES.length - 1 && (
+                {i < RHYTHM.length - 1 && (
                   <div className={styles.flowArrow} aria-hidden="true">
                     <Icon name="arrow-right" size={16} />
                   </div>
@@ -442,10 +485,10 @@ export function CodeFlow() {
       <section className="section" id="workflows">
         <div className="container">
           <p className="eyebrow">Workflows</p>
-          <h2 className="section-title">四条流水线，按需选择</h2>
+          <h2 className="section-title">两条内置预设，或商定你的链</h2>
           <p className="section-lead">
-            通过 <span className="mono">--model &lt;workflow-id&gt;</span> 显式选择，或按需求文本的
-            selection rules 匹配，最后回退默认。
+            通过启动引导选用内置预设，或从 17 个原子任务商定自定义阶段链（DAG）——以临时预设启动，
+            物化进 state 后自包含。带 <Badge variant="warning">⛔</Badge> 的阶段带人审确认门。
           </p>
 
           <Tabs
@@ -477,7 +520,6 @@ export function CodeFlow() {
                     className={[
                       styles.pipelineStage,
                       stage.gate ? styles.pipelineGate : '',
-                      stage.empty ? styles.pipelineEmpty : '',
                     ].join(' ')}
                   >
                     {stage.name}
@@ -487,6 +529,11 @@ export function CodeFlow() {
               ))}
             </ol>
           </div>
+
+          <p className="section-lead">
+            内置预设之外，冷启动引导可从 17 个原子任务商定阶段链与依赖：以临时预设启动，
+            物化进 <span className="mono">.state.json</span> 后状态自包含，不再回指预设。
+          </p>
         </div>
       </section>
 
@@ -496,8 +543,10 @@ export function CodeFlow() {
           <p className="eyebrow">Atom-Tasks</p>
           <h2 className="section-title">17 个原子任务</h2>
           <p className="section-lead">
-            每个任务只声明角色契约，由 workflow 编排成完整流程。带{' '}
-            <Badge variant="neutral">off</Badge> 标记的默认关闭，按需启用。
+            每个任务是 <span className="mono">atom-tasks/&lt;name&gt;/</span> 目录：
+            <span className="mono">prompt.md</span>（指令）+{' '}
+            <span className="mono">config.json</span>（相位与产物声明）+ 可选动态上下文钩子 +
+            输出契约 schema。workflow 把它们装配成链，任务之间互不点名。
           </p>
 
           <div className={styles.atomGroups}>
@@ -509,22 +558,8 @@ export function CodeFlow() {
                     <div key={task.name} className={styles.atomCard}>
                       <div className={styles.atomHead}>
                         <span className={styles.atomName}>{task.name}</span>
-                        {task.off && <Badge variant="neutral">off</Badge>}
                       </div>
-                      <div className={styles.atomRoles}>
-                        {task.produces.length > 0 && (
-                          <div className={styles.atomRole}>
-                            <b className={styles.atomArrow}>→</b>
-                            {task.produces.join(' · ')}
-                          </div>
-                        )}
-                        {task.consumes.length > 0 && (
-                          <div className={[styles.atomRole, styles.atomRoleCons].join(' ')}>
-                            <b className={styles.atomArrow}>←</b>
-                            {task.consumes.join(' · ')}
-                          </div>
-                        )}
-                      </div>
+                      <div className={styles.atomRole}>{task.role}</div>
                     </div>
                   ))}
                 </div>
@@ -538,67 +573,47 @@ export function CodeFlow() {
       <section className="section" id="run-model">
         <div className="container">
           <p className="eyebrow">Run model</p>
-          <h2 className="section-title">一次 run，三地解耦</h2>
+          <h2 className="section-title">一次 run，产物随项目走</h2>
           <p className="section-lead">
-            skill 全局只读，项目只维护一份 <span className="mono">.ddo/config.json</span>， worktree
-            默认与项目同级。产物最终随分支合并回项目。
+            中间产物随项目版控（<span className="mono">.ddo/runs/&lt;type&gt;/&lt;runId&gt;/</span>），
+            全局索引在 <span className="mono">~/.ddo</span>；skill 目录运行期只读。中断后{' '}
+            <span className="mono">/ddo-code-flow 继续</span> —— resume 跨会话、跨项目接续。
           </p>
 
           <div className={[styles.runGrid, 'grid', 'grid--2'].join(' ')}>
             <CodeBlock label="仓库布局">
-              <span className="code-dim">SKILL.md</span>
-              <span className="code-dim"> # v4 指令型 runtime</span>
+              SKILL.md <span className="code-dim"># 触发与驱动协议</span>
               {'\n'}
-              <span className="code-dim">config.default.json</span>
-              <span className="code-dim"> # 只读全局默认</span>
+              atom-tasks/ <span className="code-dim"># 17 个原子任务</span>
               {'\n'}
-              <span className="code-dim">config.schema.json</span>
+              workflows/ <span className="code-dim"># basic / standard 预设</span>
               {'\n'}
-              <span className="code-dim">state.schema.json</span>
-              <span className="code-dim"> # 状态字段与 writer</span>
+              tools/cli.js <span className="code-dim"># 零依赖 Node 内核</span>
               {'\n'}
-              <span className="code-dim">workflows/*.json</span>
-              <span className="code-dim"> # pipeline 定义</span>
+              tools/lib/ <span className="code-dim"># CLI 内部实现</span>
               {'\n'}
-              <span className="code-dim">atom-tasks/artifacts.json</span>
+              tools/tests/ <span className="code-dim"># CLI 测试</span>
               {'\n'}
-              <span className="code-dim">atom-tasks/&lt;name&gt;/&lt;name&gt;.md</span>
+              eval/ <span className="code-dim"># dogfooding 评估</span>
               {'\n'}
-              <span className="code-dim">scripts/metrics/</span>
-              <span className="code-dim"> # 可选 metrics 插件</span>
-              {'\n'}
-              <span className="code-dim">ui/</span>
-              <span className="code-dim"> # 设计时 Studio</span>
+              README.md · LICENSE
             </CodeBlock>
 
-            <CodeBlock label=".ddo/config.json">
-              {'{\n'}
+            <CodeBlock label="一次 run 的落点">
+              project/{'\n'}
               {'  '}
-              <span className="code-kw">&quot;$schema&quot;</span>:{' '}
-              <span className="code-str">
-                &quot;…/config.schema.json#/$defs/projectConfig&quot;
-              </span>
-              ,{'\n'}
+              .ddo/runs/&lt;type&gt;/&lt;runId&gt;/{' '}
+              <span className="code-dim"># 产物 + .state.json</span>
+              {'\n'}
+              ~/.ddo/{'\n'}
               {'  '}
-              <span className="code-kw">&quot;worktreeDir&quot;</span>:{' '}
-              <span className="code-str">&quot;&quot;</span>,{' '}
-              <span className="code-dim">// 缺省 = 项目父目录</span>
+              index.json <span className="code-dim"># 运行中 run 指针</span>
               {'\n'}
               {'  '}
-              <span className="code-kw">&quot;defaultRunType&quot;</span>:{' '}
-              <span className="code-str">&quot;feat&quot;</span>,{'\n'}
-              {'  '}
-              <span className="code-kw">&quot;contextPaths&quot;</span>: [],
+              history/runs.jsonl <span className="code-dim"># 全部历史</span>
               {'\n'}
               {'  '}
-              <span className="code-kw">&quot;atomTaskOverrides&quot;</span>: {'{\n'}
-              {'    '}
-              <span className="code-kw">&quot;coding&quot;</span>: {'{ '}
-              <span className="code-kw">&quot;model&quot;</span>:{' '}
-              <span className="code-str">&quot;sonnet&quot;</span> {' }'},{'\n'}
-              {'  }'}
-              {'\n'}
-              {'}'}
+              history/&lt;runId&gt;/ <span className="code-dim"># 结束归档 state 副本</span>
             </CodeBlock>
           </div>
 
@@ -606,23 +621,23 @@ export function CodeFlow() {
             {[
               {
                 num: '01',
-                title: '合成配置',
-                text: '全局默认 ← 项目配置 ← run 参数，纯函数内存合并，不落盘。',
+                title: 'run start',
+                text: '物化 .state.json：阶段链、目录声明、runId；注册全局索引。',
               },
               {
                 num: '02',
-                title: '创建 worktree',
-                text: '在 worktreeDir 下隔离开发环境，源码改动只发生在这里。',
+                title: '逐相位循环',
+                text: 'exec → validate → next：组装恰好必需的 prompt，产物按输出契约硬校验。',
               },
               {
                 num: '03',
-                title: '黑板登记',
-                text: '每节点「注入 → 执行 → 登记」，角色写入 .state.json.artifacts。',
+                title: '确认门',
+                text: 'agent 呈现选项、用户决议；门未关，next 被 exit 1 拦截，决议留痕。',
               },
               {
                 num: '04',
-                title: '合并回项目',
-                text: '产物随分支合并进 .ddo/runs/<type>/<date>/，git 可见性由用户掌控。',
+                title: 'run finish',
+                text: 'state 归档 ~/.ddo/history/，索引移除；rollback 可回滚任意阶段（产物移入 _del/）。',
               },
             ].map((step) => (
               <div key={step.num} className={styles.runStep}>
@@ -632,19 +647,6 @@ export function CodeFlow() {
               </div>
             ))}
           </div>
-        </div>
-      </section>
-
-      {/* Studio */}
-      <section className="section section--alt" id="studio">
-        <div className="container">
-          <p className="eyebrow">Studio</p>
-          <h2 className="section-title">设计时 Studio</h2>
-          <p className="section-lead">
-            在 Chromium 系浏览器打开 <span className="mono">ui/index.html</span>，选择 skill
-            目录即可编辑 <span className="mono">config.default.json</span> 与 workflow
-            JSON。它只用于设计时， 不触碰项目配置，也不参与运行期。
-          </p>
         </div>
       </section>
     </>

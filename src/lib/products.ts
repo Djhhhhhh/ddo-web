@@ -18,6 +18,6 @@ export const PRODUCTS: Product[] = [
     name: 'ddo-code-flow',
     path: '/code-flow',
     tagline: '可配置的 AI 编码流水线',
-    version: 'v4.0.0',
+    version: 'v2',
   },
 ]
