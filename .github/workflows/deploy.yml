@@ -1,4 +1,5 @@
-# 构建并部署到 GitHub Pages（自定义域名 ddoai.cn）
+# 静态部署 ddoai.cn（GitHub Pages）
+# 站点即 public/ 下的单 HTML 页面（Ddo-Code-Flow 项目介绍页），无需构建
 name: Deploy to GitHub Pages
 
 on:
@@ -16,29 +17,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      # SPA 回退：让 /ddo-code-flow 这类子路由刷新时不 404
-      - run: cp dist/index.html dist/404.html
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+      - run: cp -r public _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
       - id: deployment
         uses: actions/deploy-pages@v4

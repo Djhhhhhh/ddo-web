@@ -1,49 +1,26 @@
-# ddo · 产品族前端
+# ddoai.cn · Ddo-Code-Flow 项目介绍页
 
-面向开发者与 AI 工程场景的 **ddo 产品族**介绍站。所有产品共享同一套设计系统 ——
-暗色优先、中性蓝灰结构、单一绿色信号，像仪器一样精确、克制、可测量。
+[ddoai.cn](https://ddoai.cn) 的静态站点：**Ddo-Code-Flow** 的单页交互式介绍
+（七屏导览：为什么 / 内置工作流 / 执行架构 / SOP 终端实演 / 快速开始）。
 
-## 技术栈
+## 结构
 
-- **Vite 8** + **React 19** + **TypeScript 6**（`strict`）
-- **react-router-dom v7**（BrowserRouter SPA）
-- **CSS 变量 + CSS Modules**（设计 token 单一来源）
-- **oxlint** + **Prettier**（2026 官方脚手架默认规范）
-- **Node 22**（见 `.nvmrc`）
+- `public/index.html` —— 站点全部内容，单文件、零构建、无外部资产
+  （字体走 Google Fonts CDN，GitHub 实时数据客户端拉取）。
+- `public/CNAME` —— 自定义域 `ddoai.cn`。
+- 源头权威版本维护在主仓库
+  [Ddo-Code-Flow/docs/index.html](https://github.com/Djhhhhhh/Ddo-Code-Flow/blob/main/docs/index.html)，
+  本仓库部署时以其为最新拷贝。
 
-## 快速开始
+## 部署
 
-> 本机默认 Node 可能是 EOL 版本，所有命令用 `.nvmrc` 固定的 22。
+推送到 `main` 即触发 `.github/workflows/deploy.yml`：
+`public/` 原样上传 GitHub Pages（无构建步骤），自定义域 ddoai.cn 生效。
+
+## 更新页面
 
 ```bash
-source ~/.nvm/nvm.sh && nvm exec 22 npm install
-source ~/.nvm/nvm.sh && nvm exec 22 npm run dev
+# 从主仓库同步最新介绍页后提交推送
+cp <主仓库>/Ddo-Code-Flow/docs/index.html public/index.html
+git add public/index.html && git commit -m "chore: 同步介绍页" && git push
 ```
-
-## 常用命令
-
-| 命令             | 作用                                      |
-| ---------------- | ----------------------------------------- |
-| `npm run dev`    | 本地开发（HMR）                           |
-| `npm run build`  | `tsc -b` 类型检查 + `vite build` 生产构建 |
-| `npm run lint`   | oxlint 静态检查                           |
-| `npm run format` | Prettier 格式化                           |
-
-## 目录结构
-
-```
-src/
-├── styles/        tokens.css（设计 token）+ global.css（全局工具类）
-├── theme/         ThemeProvider（data-theme，dark 默认）
-├── components/    ui/（通用组件）+ layout/（Nav / Footer）
-├── lib/           products.ts（产品族元数据）
-└── routes/        Home（首页）+ products/<id>（产品介绍页）
-```
-
-## 设计系统
-
-视觉规则以 `design/DESIGN.md`（规范索引入口）为权威，具体规则分层在 `design/foundations/` 与 `design/components/`；本仓库 `src/styles/tokens.css` 是其机器可读翻译。改设计只改 token 文件，全站自动跟随。
-
-## 贡献
-
-开发与 AI 指引见 [AGENTS.md](./AGENTS.md)。新增产品只需三步：加元数据 → 写介绍页 → 加路由。
